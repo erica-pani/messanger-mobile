@@ -39,7 +39,7 @@ type User = {
 export default function HomeScreen() {
   const [chats, setChats] = useState<Group[]>([])
 
-  useEffect(() => {
+  /*useEffect(() => {
     async function load() {
       try {
         const data = await fetchGroups();
@@ -52,6 +52,8 @@ export default function HomeScreen() {
     load();
   }, []);
 
+  */
+ 
   return (
     <SafeAreaView style={styles.container}>
 
