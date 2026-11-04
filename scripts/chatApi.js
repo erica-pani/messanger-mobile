@@ -1,10 +1,15 @@
-
-let username = "max123";
+const BASE_URL = 'http://192.168.178.98:8080';
 
 let chatCache = [];
 
+const username = "max123";
+const password = "pass1";
+
+// Base64-Kodierung in JavaScript
+const base64Credentials = btoa(`${username}:${password}`);
+
 async function loadUsername() {
-    const url = 'https://messanger-production-9467.up.railway.app/user/me';
+    const url = BASE_URL + '/user/me';
 }
 
 
@@ -12,14 +17,18 @@ async function fetchData(url, method, body) {
 
     const fetchInfo = {
         method: method,
-        headers: {"Content-Type": "application/json"},
-    }
+        headers: {
+            "Content-Type": "application/json",
+            "Accept": "application/json, text/plain, */*",
+            "Authorization": `Basic ${base64Credentials}`},
+        credentials: 'include'
+    };
 
-    if(body) {
+    if (body) {
         fetchInfo.body = JSON.stringify(body);
     }
 
-    const res = await fetch(url);
+    const res = await fetch(url, fetchInfo);
 
     if (!res.ok) {
         const errorText = await res.text(); 
@@ -32,19 +41,23 @@ async function fetchData(url, method, body) {
     return data;
 }
 
+export async function login(username, password) {
+
+  const url = BASE_URL + '/login';
+
+  const data = await fetchData(url, 'POST', { username, password });
+
+  // Beispiel: Backend gibt { token: "..." } zurück
+  //await AsyncStorage.setItem("token", data.token);
+
+  return data;
+}
+
+
 export async function fetchGroups() {
-    let url = 'https://messanger-production-9467.up.railway.app/groups?username=max123';
+    let url = BASE_URL + '/groups/';
 
     const groups = await fetchData(url, 'GET', null);
-
-    groups.forEach(element => {
-
-        if(!chatCache[element.id]) {
-            chatCache[element.id] = [];
-        }
-
-        chatCache[element.id].push(...element.messages);
-    });
     
     return groups;
 }

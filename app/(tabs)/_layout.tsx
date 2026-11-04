@@ -8,19 +8,25 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 
 export default function TabLayout() {
   const colorScheme = useColorScheme();
+  const themeColors = Colors[colorScheme ?? 'light'];
 
   return (
     <Tabs
       screenOptions={{
         tabBarActiveTintColor: Colors[colorScheme ?? 'light'].tint,
+        tabBarInactiveTintColor: colorScheme === 'dark' ? '#888888' : '#8e8e93',
         headerShown: false,
-        tabBarButton: HapticTab,
+        tabBarButton: HapticTab as any,
+        tabBarStyle: {
+          backgroundColor: themeColors.background, // Holt die passende Hintergrundfarbe (Hell/Dunkel)
+          borderTopColor: colorScheme === 'dark' ? '#222' : '#ccc', // Optional: dezenter Rand oben
+        },
       }}>
       <Tabs.Screen
-        name="index"
+        name="home"
         options={{
           title: 'Home',
-          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color} />,
+          tabBarIcon: ({ color }) => <IconSymbol size={28} name="house.fill" color={color ?? Colors[colorScheme ?? 'light'].tint} />,
         }}
       />
       <Tabs.Screen

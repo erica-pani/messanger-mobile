@@ -8,17 +8,19 @@ import { useEffect, useState } from "react";
 
 import { useColorScheme } from '@/hooks/use-color-scheme';
 
-export const unstable_settings = {
-  anchor: '(tabs)',
-};
+//export const unstable_settings = {
+//  anchor: '(tabs)',
+//};
 
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
+  console.log("isLoggedIn STATE:", isLoggedIn);
 
   useEffect(() => {
     async function checkLogin() {
       const username = await AsyncStorage.getItem("username");
+      console.log("USERNAME FROM ASYNCSTORAGE:", username);
       setIsLoggedIn(!!username);
     }
     checkLogin();
@@ -26,7 +28,7 @@ export default function RootLayout() {
 
   if (isLoggedIn === null) {
   return null;
-}
+  }
 
   return (
     <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}> 

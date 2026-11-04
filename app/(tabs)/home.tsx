@@ -6,31 +6,21 @@ import ParallaxScrollView from '@/components/parallax-scroll-view';
 import { ThemedText } from '@/components/themed-text';
 import { ThemedView } from '@/components/themed-view';
 import { fetchGroups } from '@/scripts/chatApi'
-import { Link } from 'expo-router';
+import { Link, useRouter } from 'expo-router';
 
 import { View, Text, Pressable, TextInput, FlatList} from "react-native";
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useEffect, useState } from 'react';
 
-type Group = {
+export type Group = {
   id: number;
   name: string;
-  messages: Message[];
-  member: User[];
+  isPrivate: boolean;
 };
 
-type Message = {
+export type User = {
   id: number;
-  color: string;
-  content: string;
-  time: string;
-  group: number;
-  sender: User;
-};
-
-type User = {
-  id: number;
-  birthdate: String;
+  birthdate: string;
   firstname: string;
   lastname: string;
   username: string;
@@ -39,20 +29,20 @@ type User = {
 export default function HomeScreen() {
   const [chats, setChats] = useState<Group[]>([])
 
-  /*useEffect(() => {
+  useEffect(() => {
     async function load() {
       try {
         const data = await fetchGroups();
         setChats(data);
       } catch (err) {
-        console.log(err);
+        console.log(err); 
       }
     }
 
     load();
   }, []);
 
-  */
+  const router = useRouter();
  
   return (
     <SafeAreaView style={styles.container}>
@@ -104,14 +94,16 @@ export default function HomeScreen() {
         data={chats}
         keyExtractor={(item) => item.id.toString()}
         renderItem={({ item }) => (
-          <View style={styles.chatItem}>
+          <Pressable 
+            onPress={() => router.push({ pathname: `/chat/${item.id}` as any, params: { groupName: item.name } })}
+            style={styles.chatItem}
+          >
             <View style={styles.avatar} />
-
             <View>
               <ThemedText>{item.name}</ThemedText>
               <ThemedText style={styles.lastSendMessage}>Letzte Nachricht</ThemedText>
             </View>
-          </View>
+          </Pressable>
         )}
       />
 
