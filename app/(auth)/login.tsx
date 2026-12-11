@@ -1,6 +1,5 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { View, TextInput, Button, Pressable, Alert } from "react-native";
-import { ThemedView } from '@/components/themed-view';
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { Platform, StyleSheet } from 'react-native';
@@ -10,10 +9,29 @@ import { ThemedText } from "@/components/themed-text";
 import { login } from "../../scripts/chatApi"
 
 
+
 export default function Login() {
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [loading, setLoading] = useState(false);
+  const [checkingAuth, setCheckingAuth] = useState(true);
+
+  useEffect(() => {
+    const checkToken = async () => {
+      try {
+        const token = await AsyncStorage.getItem("token");
+        if (token) {
+          router.replace("/(tabs)/home");
+        }
+      } catch (error) {
+        console.error("Fehler beim Prüfen des AsyncStorage:", error);
+      } finally {
+        setCheckingAuth(false);
+      }
+    };
+
+    checkToken();
+  }, []);
 
   const handleLoginPress = async () => {
     if (!username || !password) {
@@ -37,6 +55,14 @@ export default function Login() {
       setLoading(false);
     }
   };
+
+  if (checkingAuth) {
+    return (
+      <SafeAreaView style={[styles.container, { justifyContent: 'center', alignItems: 'center' }]}>
+        <ThemedText>Lade...</ThemedText>
+      </SafeAreaView>
+    );
+  }
 
   return (
     <SafeAreaView style={styles.container}>

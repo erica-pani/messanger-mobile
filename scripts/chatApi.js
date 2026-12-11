@@ -1,15 +1,115 @@
+import AsyncStorage from '@react-native-async-storage/async-storage';
+import SockJS from 'sockjs-client';
+import { Client } from '@stomp/stompjs';
+
 const BASE_URL = 'http://192.168.178.98:8080';
+let stompClient;
 
 let chatCache = [];
+let activeGroup;
 
 const username = "max123";
 const password = "pass1";
 
-// Base64-Kodierung in JavaScript
 const base64Credentials = btoa(`${username}:${password}`);
 
-async function loadUsername() {
-    const url = BASE_URL + '/user/me';
+export async function loadMe() {
+    const url = `${BASE_URL}/user/me`;
+
+    try {
+        const me = await fetchData(url, 'GET', null);
+
+        if (!me || typeof me !== 'object') {
+            console.log("loadMe: keine gültigen Benutzerdaten erhalten");
+            return null;
+        }
+
+        const uidValue = me.uid ?? me.id;
+        if (uidValue !== undefined && uidValue !== null) {
+            await AsyncStorage.setItem("uid", String(uidValue));
+        }
+
+        if (me.username) {
+            await AsyncStorage.setItem("username", String(me.username));
+        }
+
+        return me;
+    } catch (error) {
+        console.log("Fehler in loadMe:", error);
+        return null;
+    }
+}
+
+export function connectWebSocket(onNewMessageReceived) {
+    if (stompClient && stompClient.active) {
+        return; 
+    }
+
+    console.log("Noch nicht verbunden");
+
+    stompClient = new Client({
+        webSocketFactory: () => new SockJS(`${BASE_URL}/ws`),
+            
+        connectHeaders: {
+            Authorization: `Basic ${base64Credentials}`
+        },
+            
+        reconnectDelay: 5000,
+        debug: (str) => {
+            console.log(str); 
+        },
+
+        onConnect: async () => {
+        console.log("Globaler WebSocket verbunden!");
+
+        try {
+            console.log("Starte try");
+            const groups = await fetchGroups();
+            if (groups) {
+            groups.forEach((group) => {
+                stompClient.subscribe(`/topic/public/${group.id}`, (sdkEvent) => {
+                const message = JSON.parse(sdkEvent.body);
+                onNewMessageReceived(message);
+                });
+            });
+            }
+        } catch (e) {
+            console.error("Fehler beim Abonnieren der Gruppen:", e);
+        }
+        },
+
+        onStompError: (frame) => {
+            console.error("STOMP Fehler: " + frame.headers['message']);
+        }
+    });
+
+  stompClient.activate();
+}
+
+export function sendMessageToSocket(groupId, content, username) {
+
+    if (!stompClient || !stompClient.connected) {
+        console.warn("WebSocket ist nicht verbunden");
+        return;
+    }
+
+    const message = {
+        senderName: username,
+        content: content,
+        groupId: groupId
+    };
+
+    stompClient.publish({
+        destination: '/app/chat.sendMessage',
+        body: JSON.stringify(message)
+    });
+}
+
+export function disconnectWebSocket() {
+  if (stompClient) {
+    stompClient.deactivate();
+    console.log("WebSocket getrennt");
+  }
 }
 
 
@@ -47,17 +147,42 @@ export async function login(username, password) {
 
   const data = await fetchData(url, 'POST', { username, password });
 
-  // Beispiel: Backend gibt { token: "..." } zurück
-  //await AsyncStorage.setItem("token", data.token);
+  await AsyncStorage.setItem("token", data.token);
 
   return data;
 }
 
 
 export async function fetchGroups() {
-    let url = BASE_URL + '/groups/';
+    const url = BASE_URL + '/groups/';
 
     const groups = await fetchData(url, 'GET', null);
     
     return groups;
+}
+
+export async function loadChatInfo(groupId) {
+
+    const url = BASE_URL + '/groups/' + encodeURIComponent(groupId);
+
+    const messages = await fetchData(url, 'GET', null);
+
+    if (!messages) {
+        return chatCache[groupId] || [];
+    }
+
+    const cached = chatCache[groupId] || [];
+
+       const merged = [...messages, ...cached]
+        .reduce((acc, msg) => {
+            acc[msg.id] = msg;
+            return acc;
+        }, {});
+
+    const finalMessages = Object.values(merged)
+        .sort((a, b) => a.id - b.id);
+
+    chatCache[groupId] = finalMessages;
+
+    return finalMessages;
 }
