@@ -2,11 +2,11 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import SockJS from 'sockjs-client';
 import { Client } from '@stomp/stompjs';
 
-const BASE_URL = 'http://192.168.178.98:8080';
+export const BASE_URL = 'http://192.168.178.98:8080';
 let stompClient;
 
 let chatCache = [];
-let activeGroup;
+//let activeGroup;
 
 const username = "max123";
 const password = "pass1";
@@ -63,7 +63,6 @@ export function connectWebSocket(onNewMessageReceived) {
         console.log("Globaler WebSocket verbunden!");
 
         try {
-            console.log("Starte try");
             const groups = await fetchGroups();
             if (groups) {
             groups.forEach((group) => {
@@ -113,7 +112,7 @@ export function disconnectWebSocket() {
 }
 
 
-async function fetchData(url, method, body) {
+export async function fetchData(url, method, body) {
 
     const fetchInfo = {
         method: method,
@@ -121,6 +120,7 @@ async function fetchData(url, method, body) {
             "Content-Type": "application/json",
             "Accept": "application/json, text/plain, */*",
             "Authorization": `Basic ${base64Credentials}`},
+            //header schicken das backend erkennt das frontend den request schickt
         credentials: 'include'
     };
 

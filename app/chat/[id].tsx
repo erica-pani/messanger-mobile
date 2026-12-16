@@ -31,14 +31,12 @@ export default function ChatDetailScreen() {
     let scrollTimer: ReturnType<typeof setTimeout> | undefined;
 
     async function initChat() {
-      console.log("OPEN GROUP:")
       if (!rawId) {
         console.log('Keine Gruppen-ID übergeben');
         return;
       }
 
       try {
-        await loadMe();
         const username = await AsyncStorage.getItem('username');
         if (isMounted && username) {
           setCurrentUsername(username);
@@ -81,7 +79,7 @@ export default function ChatDetailScreen() {
     } as Message;
 
     setMessages((prevMessages) => [...prevMessages, newMessage]);
-    //sendMessageToSocket(rawId, trimmed, currentUsername);
+    sendMessageToSocket(rawId, trimmed, currentUsername);
     setInputText('');
 
     setTimeout(() => {

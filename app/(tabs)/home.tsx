@@ -2,13 +2,27 @@ import { Image } from 'expo-image';
 import { StyleSheet, View, Pressable, TextInput, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
-import { connectWebSocket, disconnectWebSocket, fetchGroups } from '@/scripts/chatApi';
+import { connectWebSocket, disconnectWebSocket, fetchGroups, loadMe } from '@/scripts/chatApi';
+import { fetchIncomingFriendRequests, handleRequestReply, sendFriendRequest } from '@/scripts/friendRequestScript';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { Group, Message } from '@/scripts/types';
+import { Group, Message, User } from '@/scripts/types';
+import AsyncStorage from '@react-native-async-storage/async-storage';
+
+interface FriendRequestItem {
+  id: string;
+  sender: User;
+  receiver: User; 
+}
 
 export default function HomeScreen() {
   const [chats, setChats] = useState<Group[]>([]);
+  const [isFriendRequestMode, setIsFriendRequestMode] = useState(false);
+  const [currentUid, setCurrentUid] = useState<string>('');
+  const [targetUserId, setTargetUserId] = useState('');
+  const [friendRequests, setFriendRequests] = useState<FriendRequestItem[]>([]);
+  const [isSendingRequest, setIsSendingRequest] = useState(false);
+
   const router = useRouter();
 
   useEffect(() => {
@@ -16,6 +30,16 @@ export default function HomeScreen() {
 
     async function initHome() {
       try {
+        await loadMe();
+        const storedUid =
+          (await AsyncStorage.getItem('uid')) ??
+          (await AsyncStorage.getItem('userId')) ??
+          (await AsyncStorage.getItem('username')) ??
+          '';
+        if (isMounted) {
+          setCurrentUid(storedUid);
+        }
+        
         const data = await fetchGroups();
         const groupsList = Array.isArray(data) ? data : [];
 
@@ -47,11 +71,36 @@ export default function HomeScreen() {
     };
   }, []);
 
+  useEffect(() => {
+    if (!isFriendRequestMode) return;
+
+    let isMounted = true;
+
+    async function loadFriendRequests() {
+      try {
+        const incoming = await fetchIncomingFriendRequests();
+        //setFriendRequests(incoming ?? []);
+        if (isMounted) {
+          setFriendRequests(Array.isArray(incoming) ? incoming : []);
+        }
+      } catch (err) {
+        console.log('Fehler beim Laden der Freundschaftsanfragen:', err);
+      }
+    }
+
+    loadFriendRequests();
+
+    return () => {
+      isMounted = false;
+    };
+  }, [isFriendRequestMode]);
+
   const handleOpenChat = (item: Group) => {
     if (!item?.id) {
       console.log('Gruppe hat keine gültige ID:', item);
       return;
     }
+  
 
     router.push({
       pathname: '/chat/[id]',
@@ -62,67 +111,191 @@ export default function HomeScreen() {
     });
   };
 
+  const handleSendFriendRequest = async () => {
+    setIsSendingRequest(true);
+    try {
+      await sendFriendRequest(targetUserId);
+    } catch (error) {
+      console.log(error);
+    }
+    setIsSendingRequest(false);
+  };
+
+  const handleAcceptRequest = async (request: FriendRequestItem) => {
+    try {
+      if (request.id){
+        return await handleRequestReply(request.id, true);
+      }
+    } catch (error){
+      console.log(error);
+    }
+  };
+
+  const handleRejectRequest = async (request: FriendRequestItem) => {
+    try {
+      if (request.id){
+        return await handleRequestReply(request.id, false);
+      }
+    } catch (error){
+      console.log(error);
+    }
+  };
+
+
+
   return (
     <SafeAreaView style={styles.container}>
       {/* HEADER OBEN */}
       <View style={styles.topHeader}>
-        <Pressable style={styles.rightButtons}>
+        <Pressable
+          onPress={() => setIsFriendRequestMode(false)}
+          style={[
+            styles.iconCircleButton,
+            !isFriendRequestMode && styles.activeIconCircleButton
+          ]}
+        >
           <Image
-            source={require('../../assets/images/newGroupIcon.png')}
+            source={require('../../assets/images/chat-icon.svg')}
             style={styles.icons}
           />
         </Pressable>
 
         <View style={styles.rightButtons}>
-          <Pressable>
+          <Pressable 
+            onPress={() => setIsFriendRequestMode((prev) => !prev)}
+            style={[
+              styles.iconCircleButton,
+              isFriendRequestMode && styles.activeIconCircleButton
+            ]}
+          >
             <Image
-              source={require('../../assets/images/addFriendIcon.png')}
+              source={require('../../assets/images/add-friend-icon.svg')}
               style={styles.icons}
             />
           </Pressable>
 
-          <Pressable>
+          <Pressable
+            style={styles.iconCircleButton}
+          >
             <Image
-              source={require('../../assets/images/newGroupIcon.png')}
+              source={require('../../assets/images/new-group-icon.svg')}
               style={styles.icons}
             />
           </Pressable>
         </View>
       </View>
 
-      {/* UNTERER HEADER: "Chats" */}
+      {/* UNTERER HEADER */}
       <View style={styles.sectionHeader}>
-        <ThemedText style={styles.sectionTitle}>Chats</ThemedText>
+        <ThemedText style={styles.sectionTitle}>
+          {isFriendRequestMode ? 'Freundschaftsanfrage' : 'Chats'}
+        </ThemedText>
       </View>
 
-      {/* SEARCH BAR */}
+      {/* SUCHLEISTE / ID-EINGABE */}
       <View style={styles.searchContainer}>
-        <TextInput
-          placeholder="Search"
-          placeholderTextColor="#888"
-          style={styles.searchInput}
-        />
+        {isFriendRequestMode ? (
+          <View style={styles.friendInputRow}>
+            <TextInput
+              value={targetUserId}
+              onChangeText={setTargetUserId}
+              placeholder="User-ID eingeben"
+              placeholderTextColor="#888"
+              autoCapitalize="none"
+              style={[styles.searchInput, styles.friendInput]}
+            />
+            <Pressable
+              onPress={handleSendFriendRequest}
+              disabled={isSendingRequest}
+              style={styles.sendButton}
+            >
+              <ThemedText style={styles.sendButtonText}>
+                {isSendingRequest ? '...' : 'Senden'}
+              </ThemedText>
+            </Pressable>
+          </View>
+        ) : (
+          <TextInput
+            placeholder="Search"
+            placeholderTextColor="#888"
+            style={styles.searchInput}
+          />
+        )}
       </View>
 
-      {/* CHAT LISTE */}
-      <FlatList
-        data={chats}
-        keyExtractor={(item, index) => (item?.id != null ? String(item.id) : `group-${index}`)}
-        renderItem={({ item }) => (
-          <Pressable
-            onPress={() => handleOpenChat(item)}
-            style={styles.chatItem}
-          >
-            <View style={styles.avatar} />
-            <View style={styles.chatTextContainer}>
-              <ThemedText>{item.name ?? 'Unbenannte Gruppe'}</ThemedText>
-              <ThemedText style={styles.lastSendMessage}>
-                {item.lastSendMessage?.content || ''}
+      {/* HAUPTLISTE: ENTWEDER FREUNDSCHAFTSANFRAGEN ODER CHATS */}
+      {isFriendRequestMode ? (
+        <FlatList
+          data={friendRequests}
+          keyExtractor={(item) => String(item.id)}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <ThemedText style={styles.emptyText}>
+                Keine offenen Freundschaftsanfragen
               </ThemedText>
             </View>
-          </Pressable>
-        )}
-      />
+          }
+          renderItem={({ item }) => (
+            <View style={styles.chatItem}>
+              <View style={styles.avatar} />
+              <View style={styles.chatTextContainer}>
+                <ThemedText>{item.sender?.username ?? item.sender?.id}</ThemedText>
+                <ThemedText style={styles.lastSendMessage}>
+                  ID: {item.sender.id}
+                </ThemedText>
+              </View>
+              <View style={styles.actionButtons}>
+                <Pressable
+                  onPress={() => handleAcceptRequest(item)}
+                  style={styles.acceptButton}
+                >
+                  <ThemedText style={styles.actionButtonText}>
+                    Annehmen
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={() => handleRejectRequest(item)}
+                  style={styles.rejectButton}
+                >
+                  <ThemedText style={styles.actionButtonText}>
+                    Ablehnen
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        />
+      ) : (
+        <FlatList
+          data={chats}
+          keyExtractor={(item, index) =>
+            item?.id != null ? String(item.id) : `group-${index}`
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => handleOpenChat(item)}
+              style={styles.chatItem}
+            >
+              <View style={styles.avatar} />
+              <View style={styles.chatTextContainer}>
+                <ThemedText>{item.name ?? 'Unbenannte Gruppe'}</ThemedText>
+                <ThemedText style={styles.lastSendMessage}>
+                  {item.lastSendMessage?.content || ''}
+                </ThemedText>
+              </View>
+            </Pressable>
+          )}
+        />
+      )}
+
+      {/* EIGENE UID UNTEN RECHTS */}
+      {isFriendRequestMode && (
+        <View style={styles.uidFooter}>
+          <ThemedText style={styles.uidText}>
+            UID: {currentUid || 'unbekannt'}
+          </ThemedText>
+        </View>
+      )}
     </SafeAreaView>
   );
 }
@@ -165,6 +338,24 @@ const styles = StyleSheet.create({
     backgroundColor: '#1A1A1A',
     color: '#fff',
   },
+  friendInputRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  friendInput: {
+    flex: 1,
+  },
+  sendButton: {
+    backgroundColor: '#791baf',
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+  },
+  sendButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+  },
   chatItem: {
     padding: 16,
     borderBottomWidth: 1,
@@ -180,6 +371,21 @@ const styles = StyleSheet.create({
     height: 25,
     width: 25,
   },
+  iconCircleButton: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    justifyContent: 'center',
+    alignItems: 'center',
+    backgroundColor: 'transparent',
+  },
+  activeIconCircleButton: {
+    backgroundColor: '#2A2A2A', // hebt sich dezent vom #0D0D0D-Hintergrund ab
+    // Optional für einen lila Akzent wie dein Send-Button:
+    // backgroundColor: '#791baf33',
+    // borderWidth: 1,
+    // borderColor: '#791baf',
+  },
   avatar: {
     width: 48,
     height: 48,
@@ -191,5 +397,42 @@ const styles = StyleSheet.create({
     color: '#888',
     fontSize: 14,
     marginTop: 2,
+  },
+  actionButtons: {
+    flexDirection: 'row',
+    gap: 8,
+  },
+  acceptButton: {
+    backgroundColor: '#2e7d32',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  rejectButton: {
+    backgroundColor: '#8e2424',
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 8,
+  },
+  actionButtonText: {
+    color: '#fff',
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  emptyContainer: {
+    padding: 24,
+    alignItems: 'center',
+  },
+  emptyText: {
+    color: '#888',
+  },
+  uidFooter: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    alignItems: 'flex-end',
+  },
+  uidText: {
+    color: '#888',
+    fontSize: 12,
   },
 });

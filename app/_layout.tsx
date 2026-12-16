@@ -15,12 +15,10 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 export default function RootLayout() {
   const colorScheme = useColorScheme();
   const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
-  console.log("isLoggedIn STATE:", isLoggedIn);
 
   useEffect(() => {
     async function checkLogin() {
       const username = await AsyncStorage.getItem("username");
-      console.log("USERNAME FROM ASYNCSTORAGE:", username);
       setIsLoggedIn(!!username);
     }
     checkLogin();
