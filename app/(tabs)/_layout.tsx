@@ -21,6 +21,9 @@ export default function TabLayout() {
           backgroundColor: themeColors.background, // Holt die passende Hintergrundfarbe (Hell/Dunkel)
           borderTopColor: colorScheme === 'dark' ? '#222' : '#ccc', // Optional: dezenter Rand oben
         },
+        sceneStyle: {
+          backgroundColor: '#0D0D0D',
+        },
       }}>
       <Tabs.Screen
         name="home"

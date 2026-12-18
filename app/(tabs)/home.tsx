@@ -170,6 +170,112 @@ export default function HomeScreen() {
     }
   };
 
+  const renderListContent = () => {
+  switch (mode) {
+    case 'friendRequest':
+      return (
+        <FlatList
+          data={friendRequests}
+          keyExtractor={(item) => String(item.id)}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <ThemedText style={styles.emptyText}>
+                Keine offenen Freundschaftsanfragen
+              </ThemedText>
+            </View>
+          }
+          renderItem={({ item }) => (
+            <View style={styles.chatItem}>
+              <View style={styles.avatar} />
+              <View style={styles.chatTextContainer}>
+                <ThemedText>{item.sender?.username ?? item.sender?.id}</ThemedText>
+                <ThemedText style={styles.lastSendMessage}>
+                  ID: {item.sender?.id}
+                </ThemedText>
+              </View>
+              <View style={styles.actionButtons}>
+                <Pressable
+                  onPress={() => handleAcceptRequest(item)}
+                  style={styles.acceptButton}
+                >
+                  <ThemedText style={styles.actionButtonText}>
+                    Annehmen
+                  </ThemedText>
+                </Pressable>
+                <Pressable
+                  onPress={() => handleRejectRequest(item)}
+                  style={styles.rejectButton}
+                >
+                  <ThemedText style={styles.actionButtonText}>
+                    Ablehnen
+                  </ThemedText>
+                </Pressable>
+              </View>
+            </View>
+          )}
+        />
+      );
+
+    case 'groupCreation':
+      return (
+        <FlatList
+          data={friends} // z. B. deine Freundesliste zur Auswahl
+          keyExtractor={(item) => String(item.id)}
+          ListEmptyComponent={
+            <View style={styles.emptyContainer}>
+              <ThemedText style={styles.emptyText}>
+                Keine Freunde gefunden
+              </ThemedText>
+            </View>
+          }
+          renderItem={({ item }) => {
+            //const isSelected = selectedUserIds.includes(item.id);
+            return (
+              <Pressable
+                //onPress={() => toggleUserSelection(item.id)}
+                style={[
+                  styles.chatItem,
+                  //isSelected && styles.selectedItem
+                ]}
+              >
+                <View style={styles.avatar} />
+                <View style={styles.chatTextContainer}>
+                  <ThemedText>{String(item.user1.id) === currentUid ? item.user2.username : item.user1.username}</ThemedText>
+                </View>
+                {/*<ThemedText>{isSelected ? '✓' : '+'}</ThemedText>*/}
+              </Pressable>
+            );
+          }}
+        />
+      );
+
+    case 'chats':
+    default:
+      return (
+        <FlatList
+          data={chats}
+          keyExtractor={(item, index) =>
+            item?.id != null ? String(item.id) : `group-${index}`
+          }
+          renderItem={({ item }) => (
+            <Pressable
+              onPress={() => handleOpenChat(item)}
+              style={styles.chatItem}
+            >
+              <View style={styles.avatar} />
+              <View style={styles.chatTextContainer}>
+                <ThemedText>{item.name ?? 'Unbenannte Gruppe'}</ThemedText>
+                <ThemedText style={styles.lastSendMessage}>
+                  {item.lastSendMessage?.content || ''}
+                </ThemedText>
+              </View>
+            </Pressable>
+          )}
+        />
+      );
+    }
+  };
+
 
 
   return (
@@ -257,69 +363,7 @@ export default function HomeScreen() {
       </View>
 
       {/* HAUPTLISTE: ENTWEDER FREUNDSCHAFTSANFRAGEN ODER CHATS */}
-      {mode === 'friendRequest' ? (
-        <FlatList
-          data={friendRequests}
-          keyExtractor={(item) => String(item.id)}
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <ThemedText style={styles.emptyText}>
-                Keine offenen Freundschaftsanfragen
-              </ThemedText>
-            </View>
-          }
-          renderItem={({ item }) => (
-            <View style={styles.chatItem}>
-              <View style={styles.avatar} />
-              <View style={styles.chatTextContainer}>
-                <ThemedText>{item.sender?.username ?? item.sender?.id}</ThemedText>
-                <ThemedText style={styles.lastSendMessage}>
-                  ID: {item.sender.id}
-                </ThemedText>
-              </View>
-              <View style={styles.actionButtons}>
-                <Pressable
-                  onPress={() => handleAcceptRequest(item)}
-                  style={styles.acceptButton}
-                >
-                  <ThemedText style={styles.actionButtonText}>
-                    Annehmen
-                  </ThemedText>
-                </Pressable>
-                <Pressable
-                  onPress={() => handleRejectRequest(item)}
-                  style={styles.rejectButton}
-                >
-                  <ThemedText style={styles.actionButtonText}>
-                    Ablehnen
-                  </ThemedText>
-                </Pressable>
-              </View>
-            </View>
-          )}
-        />
-      ) : (
-        <FlatList
-          data={chats}
-          keyExtractor={(item, index) =>
-            item?.id != null ? String(item.id) : `group-${index}`
-          }
-          renderItem={({ item }) => (
-            <Pressable
-              onPress={() => handleOpenChat(item)}
-              style={styles.chatItem}
-            >
-              <View style={styles.avatar} />
-              <View style={styles.chatTextContainer}>
-                <ThemedText>{item.name ?? 'Unbenannte Gruppe'}</ThemedText>
-                <ThemedText style={styles.lastSendMessage}>
-                  {item.lastSendMessage?.content || ''}
-                </ThemedText>
-              </View>
-            </Pressable>
-          )}
-        />
-      )}
+      {renderListContent()}
 
       {/* EIGENE UID UNTEN RECHTS */}
       {mode === 'friendRequest' && (
