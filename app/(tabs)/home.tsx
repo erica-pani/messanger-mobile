@@ -15,12 +15,21 @@ interface FriendRequestItem {
   receiver: User; 
 }
 
+interface FriendshipItem {
+  id: string;
+  user1: User;
+  user2: User;
+}
+
+type ScreenMode = 'chats' | 'friendRequest' | 'groupCreation';
+
 export default function HomeScreen() {
   const [chats, setChats] = useState<Group[]>([]);
-  const [isFriendRequestMode, setIsFriendRequestMode] = useState(false);
+  const [mode, setMode] = useState<ScreenMode>('chats');
   const [currentUid, setCurrentUid] = useState<string>('');
   const [targetUserId, setTargetUserId] = useState('');
   const [friendRequests, setFriendRequests] = useState<FriendRequestItem[]>([]);
+   const[friends, setFriends] = useState<FriendshipItem[]>([]);
   const [isSendingRequest, setIsSendingRequest] = useState(false);
 
   const router = useRouter();
@@ -72,7 +81,7 @@ export default function HomeScreen() {
   }, []);
 
   useEffect(() => {
-    if (!isFriendRequestMode) return;
+    if (mode !== 'friendRequest') return;
 
     let isMounted = true;
 
@@ -93,7 +102,27 @@ export default function HomeScreen() {
     return () => {
       isMounted = false;
     };
-  }, [isFriendRequestMode]);
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode !== 'groupCreation') return;
+
+    let isMounted = true;
+
+    async function loadFriends() {
+      try {
+
+        if (isMounted) {
+
+        }
+
+      } catch (err){
+         console.log(err);
+      }
+    }
+
+    loadFriends();
+  }, [mode]);
 
   const handleOpenChat = (item: Group) => {
     if (!item?.id) {
@@ -148,10 +177,10 @@ export default function HomeScreen() {
       {/* HEADER OBEN */}
       <View style={styles.topHeader}>
         <Pressable
-          onPress={() => setIsFriendRequestMode(false)}
+          onPress={() => setMode('chats')}
           style={[
             styles.iconCircleButton,
-            !isFriendRequestMode && styles.activeIconCircleButton
+            mode === 'chats' && styles.activeIconCircleButton
           ]}
         >
           <Image
@@ -162,10 +191,10 @@ export default function HomeScreen() {
 
         <View style={styles.rightButtons}>
           <Pressable 
-            onPress={() => setIsFriendRequestMode((prev) => !prev)}
+            onPress={() => setMode('friendRequest')}
             style={[
               styles.iconCircleButton,
-              isFriendRequestMode && styles.activeIconCircleButton
+              mode === 'friendRequest' && styles.activeIconCircleButton
             ]}
           >
             <Image
@@ -175,7 +204,11 @@ export default function HomeScreen() {
           </Pressable>
 
           <Pressable
-            style={styles.iconCircleButton}
+            onPress={() => setMode('groupCreation')}
+            style={[
+              styles.iconCircleButton,
+              mode === 'groupCreation' && styles.activeIconCircleButton
+            ]}
           >
             <Image
               source={require('../../assets/images/new-group-icon.svg')}
@@ -188,13 +221,13 @@ export default function HomeScreen() {
       {/* UNTERER HEADER */}
       <View style={styles.sectionHeader}>
         <ThemedText style={styles.sectionTitle}>
-          {isFriendRequestMode ? 'Freundschaftsanfrage' : 'Chats'}
+          {mode === 'friendRequest' ? 'Freundschaftsanfrage' : 'Chats'}
         </ThemedText>
       </View>
 
       {/* SUCHLEISTE / ID-EINGABE */}
       <View style={styles.searchContainer}>
-        {isFriendRequestMode ? (
+        {mode === 'friendRequest' ? (
           <View style={styles.friendInputRow}>
             <TextInput
               value={targetUserId}
@@ -216,7 +249,7 @@ export default function HomeScreen() {
           </View>
         ) : (
           <TextInput
-            placeholder="Search"
+            placeholder={mode === 'groupCreation' ? "Username" : "Search"}
             placeholderTextColor="#888"
             style={styles.searchInput}
           />
@@ -224,7 +257,7 @@ export default function HomeScreen() {
       </View>
 
       {/* HAUPTLISTE: ENTWEDER FREUNDSCHAFTSANFRAGEN ODER CHATS */}
-      {isFriendRequestMode ? (
+      {mode === 'friendRequest' ? (
         <FlatList
           data={friendRequests}
           keyExtractor={(item) => String(item.id)}
@@ -289,7 +322,7 @@ export default function HomeScreen() {
       )}
 
       {/* EIGENE UID UNTEN RECHTS */}
-      {isFriendRequestMode && (
+      {mode === 'friendRequest' && (
         <View style={styles.uidFooter}>
           <ThemedText style={styles.uidText}>
             UID: {currentUid || 'unbekannt'}
