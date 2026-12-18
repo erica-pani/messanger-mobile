@@ -42,10 +42,10 @@ export default function RootLayout() {
   const theme = colorScheme === 'light' ? DefaultTheme : customDarkTheme;
 
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
+    <ThemeProvider value={theme}>
       <Stack screenOptions={{ 
         headerShown: false,
-        contentStyle: { backgroundcolor: APP_BG },
+        contentStyle: { backgroundColor: APP_BG },
         }}>
         {isLoggedIn ? (
           <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
