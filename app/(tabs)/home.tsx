@@ -3,7 +3,7 @@ import { StyleSheet, View, Pressable, TextInput, FlatList } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { connectWebSocket, disconnectWebSocket, fetchGroups, loadMe } from '@/scripts/chatApi';
-import { fetchIncomingFriendRequests, handleRequestReply, sendFriendRequest } from '@/scripts/friendRequestScript';
+import { fetchFriends, fetchIncomingFriendRequests, handleRequestReply, sendFriendRequest } from '@/scripts/friendRequestScript';
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Group, Message, User } from '@/scripts/types';
@@ -29,8 +29,9 @@ export default function HomeScreen() {
   const [currentUid, setCurrentUid] = useState<string>('');
   const [targetUserId, setTargetUserId] = useState('');
   const [friendRequests, setFriendRequests] = useState<FriendRequestItem[]>([]);
-   const[friends, setFriends] = useState<FriendshipItem[]>([]);
+  const [friends, setFriends] = useState<FriendshipItem[]>([]);
   const [isSendingRequest, setIsSendingRequest] = useState(false);
+  const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
 
   const router = useRouter();
 
@@ -111,9 +112,10 @@ export default function HomeScreen() {
 
     async function loadFriends() {
       try {
+        const incoming = await fetchFriends();
 
         if (isMounted) {
-
+          setFriends(Array.isArray(incoming) ? incoming : []);
         }
 
       } catch (err){
@@ -168,6 +170,16 @@ export default function HomeScreen() {
     } catch (error){
       console.log(error);
     }
+  };
+
+  const toggleUserSelection = (userId: string) => {
+    setSelectedUserIds((prev) =>
+      prev.includes(userId) ? prev.filter((id) => id !== userId) : [...prev, userId]
+    );
+  };
+
+  const handleGroupCreation = async (name: string) => {
+    
   };
 
   const renderListContent = () => {
@@ -229,20 +241,20 @@ export default function HomeScreen() {
             </View>
           }
           renderItem={({ item }) => {
-            //const isSelected = selectedUserIds.includes(item.id);
+            const isSelected = selectedUserIds.includes(item.id);
             return (
               <Pressable
-                //onPress={() => toggleUserSelection(item.id)}
+                onPress={() => toggleUserSelection(item.id)}
                 style={[
                   styles.chatItem,
-                  //isSelected && styles.selectedItem
+                  isSelected && styles.selectedItem
                 ]}
               >
                 <View style={styles.avatar} />
                 <View style={styles.chatTextContainer}>
                   <ThemedText>{String(item.user1.id) === currentUid ? item.user2.username : item.user1.username}</ThemedText>
                 </View>
-                {/*<ThemedText>{isSelected ? '✓' : '+'}</ThemedText>*/}
+                <ThemedText>{isSelected ? '✓' : '+'}</ThemedText>
               </Pressable>
             );
           }}
@@ -511,5 +523,10 @@ const styles = StyleSheet.create({
   uidText: {
     color: '#888',
     fontSize: 12,
+  },
+  selectedItem: {
+    backgroundColor: '#791baf26', // dezenter Lila-Schimmer über #0D0D0D
+    borderLeftWidth: 3,
+    borderLeftColor: '#791baf',
   },
 });

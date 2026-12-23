@@ -45,3 +45,38 @@ export async function handleRequestReply(request_id, reply) {
 
     return true;
 }
+
+export async function fetchFriends() {
+    
+    const uid = await AsyncStorage.getItem('uid');
+
+    if (!uid){
+        console.log("No user id is set");
+        return;
+    }
+
+    const url = `${BASE_URL_FRIENDS}/friends?id=${uid}`;
+
+    const friends = await fetchData(url, 'GET', null);
+
+    return friends;
+}
+
+export async function createGroup(name, member_uids) {
+    
+    if (member_uids || name){
+        console.log("keine uids von membern");
+        return;
+    }
+
+    const url = `${BASE_URL}/groups/create`;
+
+    const group = {
+        name: name,
+        userIds: member_uids
+    };
+
+    const ret_group = await fetchData(url, 'POST', group);
+
+    return ret_group;
+}
