@@ -1,8 +1,8 @@
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import SockJS from 'sockjs-client';
-import { Client } from '@stomp/stompjs';
+import AsyncStorage from "@react-native-async-storage/async-storage";
+import { Client } from "@stomp/stompjs";
+import SockJS from "sockjs-client";
 
-export const BASE_URL = 'http://192.168.178.98:8080';
+export const BASE_URL = "http://192.168.178.68:8080";
 let stompClient;
 
 let chatCache = [];
@@ -14,94 +14,93 @@ const password = "pass1";
 const base64Credentials = btoa(`${username}:${password}`);
 
 export async function loadMe() {
-    const url = `${BASE_URL}/user/me`;
+  const url = `${BASE_URL}/user/me`;
 
-    try {
-        const me = await fetchData(url, 'GET', null);
+  try {
+    const me = await fetchData(url, "GET", null);
 
-        if (!me || typeof me !== 'object') {
-            console.log("loadMe: keine gültigen Benutzerdaten erhalten");
-            return null;
-        }
-
-        const uidValue = me.uid ?? me.id;
-        if (uidValue !== undefined && uidValue !== null) {
-            await AsyncStorage.setItem("uid", String(uidValue));
-        }
-
-        if (me.username) {
-            await AsyncStorage.setItem("username", String(me.username));
-        }
-
-        return me;
-    } catch (error) {
-        console.log("Fehler in loadMe:", error);
-        return null;
+    if (!me || typeof me !== "object") {
+      console.log("loadMe: keine gültigen Benutzerdaten erhalten");
+      return null;
     }
+
+    const uidValue = me.uid ?? me.id;
+    if (uidValue !== undefined && uidValue !== null) {
+      await AsyncStorage.setItem("uid", String(uidValue));
+    }
+
+    if (me.username) {
+      await AsyncStorage.setItem("username", String(me.username));
+    }
+
+    return me;
+  } catch (error) {
+    console.log("Fehler in loadMe:", error);
+    return null;
+  }
 }
 
 export function connectWebSocket(onNewMessageReceived) {
-    if (stompClient && stompClient.active) {
-        return; 
-    }
+  if (stompClient && stompClient.active) {
+    return;
+  }
 
-    console.log("Noch nicht verbunden");
+  console.log("Noch nicht verbunden");
 
-    stompClient = new Client({
-        webSocketFactory: () => new SockJS(`${BASE_URL}/ws`),
-            
-        connectHeaders: {
-            Authorization: `Basic ${base64Credentials}`
-        },
-            
-        reconnectDelay: 5000,
-        debug: (str) => {
-            console.log(str); 
-        },
+  stompClient = new Client({
+    webSocketFactory: () => new SockJS(`${BASE_URL}/ws`),
 
-        onConnect: async () => {
-        console.log("Globaler WebSocket verbunden!");
+    connectHeaders: {
+      Authorization: `Basic ${base64Credentials}`,
+    },
 
-        try {
-            const groups = await fetchGroups();
-            if (groups) {
-            groups.forEach((group) => {
-                stompClient.subscribe(`/topic/public/${group.id}`, (sdkEvent) => {
-                const message = JSON.parse(sdkEvent.body);
-                onNewMessageReceived(message);
-                });
+    reconnectDelay: 5000,
+    debug: (str) => {
+      console.log(str);
+    },
+
+    onConnect: async () => {
+      console.log("Globaler WebSocket verbunden!");
+
+      try {
+        const groups = await fetchGroups();
+        if (groups) {
+          groups.forEach((group) => {
+            stompClient.subscribe(`/topic/public/${group.id}`, (sdkEvent) => {
+              const message = JSON.parse(sdkEvent.body);
+              onNewMessageReceived(message);
             });
-            }
-        } catch (e) {
-            console.error("Fehler beim Abonnieren der Gruppen:", e);
+          });
         }
-        },
+      } catch (e) {
+        console.error("Fehler beim Abonnieren der Gruppen:", e);
+      }
+    },
 
-        onStompError: (frame) => {
-            console.error("STOMP Fehler: " + frame.headers['message']);
-        }
-    });
+    onStompError: (frame) => {
+      console.error("STOMP Fehler: " + frame.headers["message"]);
+    },
+  });
 
   stompClient.activate();
 }
 
 export function sendMessageToSocket(groupId, content, username) {
+  if (!stompClient || !stompClient.connected) {
+    console.warn("WebSocket ist nicht verbunden");
+    return;
+  }
 
-    if (!stompClient || !stompClient.connected) {
-        console.warn("WebSocket ist nicht verbunden");
-        return;
-    }
+  const message = {
+    senderName: username,
+    content: content,
+    groupId: groupId,
+  };
 
-    const message = {
-        senderName: username,
-        content: content,
-        groupId: groupId
-    };
-
-    stompClient.publish({
-        destination: '/app/chat.sendMessage',
-        body: JSON.stringify(message)
-    });
+  stompClient.publish({
+    destination: "/app/chat.sendMessage",
+    body: JSON.stringify(message),
+  });
 }
 
 export function disconnectWebSocket() {
@@ -111,78 +110,82 @@ export function disconnectWebSocket() {
   }
 }
 
-
 export async function fetchData(url, method, body) {
+  const fetchInfo = {
+    method: method,
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "application/json, text/plain, */*",
+      Authorization: `Basic ${base64Credentials}`,
+    },
+    //header schicken das backend erkennt das frontend den request schickt
+    credentials: "include",
+  };
 
-    const fetchInfo = {
-        method: method,
-        headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/plain, */*",
-            "Authorization": `Basic ${base64Credentials}`},
-            //header schicken das backend erkennt das frontend den request schickt
-        credentials: 'include'
-    };
+  if (body) {
+    fetchInfo.body = JSON.stringify(body);
+  }
 
-    if (body) {
-        fetchInfo.body = JSON.stringify(body);
-    }
+  console.log(`Fetching ${method} ${url} with body:`, body);
 
-    const res = await fetch(url, fetchInfo);
+  const res = await fetch(url, fetchInfo);
 
-    if (!res.ok) {
-        const errorText = await res.text(); 
-        console.error("Fetch error:", res.status, errorText);
-        return null;
-    }
+  console.log(`Response from ${url}:`, res);
 
-    let data = await res.json();
+  if (!res.ok) {
+    const errorText = await res.text();
+    console.error("Fetch error:", res.status, errorText);
+    return null;
+  }
 
-    return data;
+  let data = await res.json();
+
+  console.log(`Fetched data from ${url}:`, data);
+
+  return data;
 }
 
 export async function login(username, password) {
+  const url = BASE_URL + "/login";
 
-  const url = BASE_URL + '/login';
+  console.log("Attempting to login with username:", username);
 
-  const data = await fetchData(url, 'POST', { username, password });
+  const data = await fetchData(url, "POST", { username, password });
+
+  console.log("Login response data:", data);
 
   await AsyncStorage.setItem("token", data.token);
 
   return data;
 }
 
-
 export async function fetchGroups() {
-    const url = BASE_URL + '/groups/';
+  const url = BASE_URL + "/groups/";
 
-    const groups = await fetchData(url, 'GET', null);
-    
-    return groups;
+  const groups = await fetchData(url, "GET", null);
+
+  return groups;
 }
 
 export async function loadChatInfo(groupId) {
+  const url = BASE_URL + "/groups/" + encodeURIComponent(groupId);
 
-    const url = BASE_URL + '/groups/' + encodeURIComponent(groupId);
+  const messages = await fetchData(url, "GET", null);
 
-    const messages = await fetchData(url, 'GET', null);
+  if (!messages) {
+    return chatCache[groupId] || [];
+  }
 
-    if (!messages) {
-        return chatCache[groupId] || [];
-    }
+  const cached = chatCache[groupId] || [];
 
-    const cached = chatCache[groupId] || [];
+  const merged = [...messages, ...cached].reduce((acc, msg) => {
+    acc[msg.id] = msg;
+    return acc;
+  }, {});
 
-       const merged = [...messages, ...cached]
-        .reduce((acc, msg) => {
-            acc[msg.id] = msg;
-            return acc;
-        }, {});
+  const finalMessages = Object.values(merged).sort((a, b) => a.id - b.id);
 
-    const finalMessages = Object.values(merged)
-        .sort((a, b) => a.id - b.id);
+  chatCache[groupId] = finalMessages;
 
-    chatCache[groupId] = finalMessages;
-
-    return finalMessages;
+  return finalMessages;
 }

@@ -21,11 +21,13 @@ export default function Login() {
       try {
         const token = await AsyncStorage.getItem("token");
         if (token) {
+          console.log("Token found, navigating to home...");
           router.replace("/(tabs)/home");
         }
       } catch (error) {
         console.error("Fehler beim Prüfen des AsyncStorage:", error);
       } finally {
+        console.log("Finished checking auth.");
         setCheckingAuth(false);
       }
     };
@@ -38,11 +40,11 @@ export default function Login() {
       Alert.alert("Fehler", "Bitte Benutzername und Passwort eingeben.");
       return;
     }
-
+    console.log("Attempting login with username:", username);
     setLoading(true);
     try {
       const result = await login(username, password);
-
+      console.log("Login result:", result);
       if (result) {
         router.replace("/(tabs)/home");
       } else {
