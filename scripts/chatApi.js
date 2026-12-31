@@ -1,17 +1,14 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
+import * as SecureStore from "expo-secure-store";
 import { Client } from "@stomp/stompjs";
 import SockJS from "sockjs-client";
 
 export const BASE_URL = "http://192.168.178.68:8080";
+export const TOKEN_KEY = "auth_token";
 let stompClient;
 
 let chatCache = [];
 //let activeGroup;
-
-const username = "max123";
-const password = "pass1";
-
-const base64Credentials = btoa(`${username}:${password}`);
 
 export async function loadMe() {
   const url = `${BASE_URL}/user/me`;
@@ -40,18 +37,19 @@ export async function loadMe() {
   }
 }
 
-export function connectWebSocket(onNewMessageReceived) {
+export async function connectWebSocket(onNewMessageReceived) {
   if (stompClient && stompClient.active) {
     return;
   }
 
   console.log("Noch nicht verbunden");
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
 
   stompClient = new Client({
     webSocketFactory: () => new SockJS(`${BASE_URL}/ws`),
 
     connectHeaders: {
-      Authorization: `Basic ${base64Credentials}`,
+      Authorization:`Bearer ${token}`,
     },
 
     reconnectDelay: 5000,
@@ -111,12 +109,13 @@ export function disconnectWebSocket() {
 }
 
 export async function fetchData(url, method, body) {
+  const token = await SecureStore.getItemAsync(TOKEN_KEY);
   const fetchInfo = {
     method: method,
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/plain, */*",
-      Authorization: `Basic ${base64Credentials}`,
+      Authorization:`Bearer ${token}`,
     },
     //header schicken das backend erkennt das frontend den request schickt
     credentials: "include",
@@ -140,21 +139,21 @@ export async function fetchData(url, method, body) {
 
   let data = await res.json();
 
-  console.log(`Fetched data from ${url}:`, data);
-
   return data;
 }
 
 export async function login(username, password) {
-  const url = BASE_URL + "/login";
+  const url = `${BASE_URL}/login`;
 
-  console.log("Attempting to login with username:", username);
+  await SecureStore.deleteItemAsync(TOKEN_KEY);
 
   const data = await fetchData(url, "POST", { username, password });
 
-  console.log("Login response data:", data);
+  if (!data || typeof data.token !== "string" || data.token.length === 0) {
+    throw new Error("Login-Antwort enthielt keinen gültigen Token.");
+  }
 
-  await AsyncStorage.setItem("token", data.token);
+  await SecureStore.setItemAsync(TOKEN_KEY, data.token);
 
   return data;
 }

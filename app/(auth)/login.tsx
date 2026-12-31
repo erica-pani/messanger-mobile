@@ -1,12 +1,13 @@
 import { useEffect, useState } from "react";
 import { View, TextInput, Button, Pressable, Alert } from "react-native";
+import * as SecureStore from "expo-secure-store";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { router } from "expo-router";
 import { Platform, StyleSheet } from 'react-native';
 import { SafeAreaView } from "react-native-safe-area-context";
 import { ThemedText } from "@/components/themed-text";
 
-import { login } from "../../scripts/chatApi"
+import { loadMe, login, TOKEN_KEY } from "../../scripts/chatApi"
 
 
 
@@ -19,9 +20,9 @@ export default function Login() {
   useEffect(() => {
     const checkToken = async () => {
       try {
-        const token = await AsyncStorage.getItem("token");
+        const token = await SecureStore.getItemAsync(TOKEN_KEY);
         if (token) {
-          console.log("Token found, navigating to home...");
+          await loadMe(); 
           router.replace("/(tabs)/home");
         }
       } catch (error) {

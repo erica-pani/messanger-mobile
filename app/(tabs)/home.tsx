@@ -40,7 +40,7 @@ export default function HomeScreen() {
 
     async function initHome() {
       try {
-        await loadMe();
+        await loadMe(); // Ensure the user is loaded before fetching groups
         const storedUid =
           (await AsyncStorage.getItem('uid')) ??
           (await AsyncStorage.getItem('userId')) ??
