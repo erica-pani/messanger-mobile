@@ -22,8 +22,12 @@ export default function Login() {
       try {
         const token = await SecureStore.getItemAsync(TOKEN_KEY);
         if (token) {
-          await loadMe(); 
-          router.replace("/(tabs)/home");
+          const me = await loadMe(); 
+          if (me) {
+            router.replace("/(tabs)/home");
+            return;
+          }
+          await SecureStore.deleteItemAsync(TOKEN_KEY);
         }
       } catch (error) {
         console.error("Fehler beim Prüfen des AsyncStorage:", error);

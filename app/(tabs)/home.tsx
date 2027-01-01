@@ -1,5 +1,5 @@
 import { Image } from 'expo-image';
-import { StyleSheet, View, Pressable, TextInput, FlatList } from 'react-native';
+import { StyleSheet, View, Pressable, TextInput, FlatList, Alert, ActivityIndicator, Modal } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { connectWebSocket, disconnectWebSocket, fetchGroups, loadMe } from '@/scripts/chatApi';
@@ -7,6 +7,7 @@ import { fetchFriends, fetchIncomingFriendRequests, handleRequestReply, sendFrie
 import { useRouter } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Group, Message, User } from '@/scripts/types';
+import { BlurView } from 'expo-blur';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
 interface FriendRequestItem {
@@ -32,6 +33,9 @@ export default function HomeScreen() {
   const [friends, setFriends] = useState<FriendshipItem[]>([]);
   const [isSendingRequest, setIsSendingRequest] = useState(false);
   const [selectedUserIds, setSelectedUserIds] = useState<string[]>([]);
+  const [isGroupModalVisible, setIsGroupModalVisible] = useState(false);
+  const [groupName, setGroupName] = useState('');
+  const [isCreatingGroup, setIsCreatingGroup] = useState(false);
 
   const router = useRouter();
 
@@ -179,7 +183,39 @@ export default function HomeScreen() {
   };
 
   const handleGroupCreation = async (name: string) => {
-    
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      Alert.alert('Fehler', 'Bitte gib einen Gruppennamen ein.');
+      return;
+    }
+    if (selectedUserIds.length === 0) {
+      Alert.alert('Fehler', 'Wähle mindestens einen Benutzer aus.');
+      return;
+    }
+
+    setIsCreatingGroup(true);
+    try {
+      // Passe den API-Aufruf an dein Backend an (erwartet z. B. { id, name }
+      /*
+      if (!createdGroup?.id) {
+        Alert.alert('Fehler', 'Gruppe konnte nicht erstellt werden.');
+        return;
+      }
+
+      setChats((prev) => [createdGroup, ...prev]);
+      setIsGroupModalVisible(false);
+      setGroupName('');
+      setSelectedUserIds([]);
+      setMode('chats');
+
+      handleOpenChat(createdGroup);
+    } catch (error) {
+      console.log('Fehler beim Erstellen der Gruppe:', error);
+      Alert.alert('Fehler', 'Die Gruppe konnte nicht erstellt werden.');
+      */
+    } finally {
+      setIsCreatingGroup(false);
+    }
   };
 
   const renderListContent = () => {
@@ -339,7 +375,11 @@ export default function HomeScreen() {
       {/* UNTERER HEADER */}
       <View style={styles.sectionHeader}>
         <ThemedText style={styles.sectionTitle}>
-          {mode === 'friendRequest' ? 'Freundschaftsanfrage' : 'Chats'}
+          {mode === 'friendRequest'
+            ? 'Freundschaftsanfrage'
+            : mode === 'groupCreation'
+            ? 'Neue Gruppe'
+            : 'Chats'}
         </ThemedText>
       </View>
 
@@ -376,6 +416,71 @@ export default function HomeScreen() {
 
       {/* HAUPTLISTE: ENTWEDER FREUNDSCHAFTSANFRAGEN ODER CHATS */}
       {renderListContent()}
+
+      {/* UNTEN MITTIG: ERSTELLEN-BUTTON IM GROUP-CREATION-MODUS */}
+      {mode === 'groupCreation' && selectedUserIds.length > 0 && (
+        <View style={styles.createFooter}>
+          <Pressable
+            onPress={() => setIsGroupModalVisible(true)}
+            style={styles.createFabButton}
+          >
+            <ThemedText style={styles.createFabText}>
+              Erstellen ({selectedUserIds.length})
+            </ThemedText>
+          </Pressable>
+        </View>
+      )}
+
+      {/* MODAL MIT BLUR-HINTERGRUND FÜR GRUPPENNAMEN */}
+      <Modal
+        visible={isGroupModalVisible}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setIsGroupModalVisible(false)}
+      >
+        <View style={styles.modalBackdrop}>
+          <BlurView intensity={45} tint="dark" style={StyleSheet.absoluteFill} />
+          <View style={styles.modalDimLayer} />
+
+          <View style={styles.modalCard}>
+            <View style={styles.modalHeader}>
+              <Pressable
+                onPress={() => setIsGroupModalVisible(false)}
+                hitSlop={10}
+                style={styles.closeButton}
+              >
+                <ThemedText style={styles.closeButtonText}>✕</ThemedText>
+              </Pressable>
+              <ThemedText style={styles.modalTitle}>Neue Gruppe</ThemedText>
+              <View style={{ width: 28 }} />
+            </View>
+
+            <TextInput
+              value={groupName}
+              onChangeText={setGroupName}
+              placeholder="Gruppenname eingeben"
+              placeholderTextColor="#888"
+              style={styles.modalInput}
+              autoFocus
+            />
+
+            <Pressable
+              onPress={() => handleGroupCreation(groupName)}
+              disabled={isCreatingGroup}
+              style={[
+                styles.modalSubmitButton,
+                isCreatingGroup && { opacity: 0.7 },
+              ]}
+            >
+              {isCreatingGroup ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <ThemedText style={styles.modalSubmitText}>Erstellen</ThemedText>
+              )}
+            </Pressable>
+          </View>
+        </View>
+      </Modal>
 
       {/* EIGENE UID UNTEN RECHTS */}
       {mode === 'friendRequest' && (
@@ -528,5 +633,80 @@ const styles = StyleSheet.create({
     backgroundColor: '#791baf26', // dezenter Lila-Schimmer über #0D0D0D
     borderLeftWidth: 3,
     borderLeftColor: '#791baf',
+  },
+  createFooter: {
+    position: 'absolute',
+    bottom: 24,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+  },
+  createFabButton: {
+    backgroundColor: '#791baf',
+    paddingHorizontal: 28,
+    paddingVertical: 12,
+    borderRadius: 999,
+  },
+  createFabText: {
+    color: '#fff',
+    fontWeight: '700',
+    fontSize: 16,
+  },
+  modalBackdrop: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 20,
+  },
+  modalDimLayer: {
+    ...StyleSheet.absoluteFill,
+    backgroundColor: 'rgba(0, 0, 0, 0.35)',
+  },
+  modalCard: {
+    width: '100%',
+    maxWidth: 360,
+    backgroundColor: '#161616',
+    borderRadius: 16,
+    padding: 18,
+    gap: 16,
+    borderWidth: 1,
+    borderColor: '#2d2d2d',
+  },
+  modalHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  closeButton: {
+    width: 28,
+    height: 28,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeButtonText: {
+    color: '#fff',
+    fontSize: 18,
+    fontWeight: '600',
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  modalInput: {
+    backgroundColor: '#222',
+    color: '#fff',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  modalSubmitButton: {
+    backgroundColor: '#791baf',
+    borderRadius: 10,
+    paddingVertical: 12,
+    alignItems: 'center',
+  },
+  modalSubmitText: {
+    color: '#fff',
+    fontWeight: '700',
   },
 });
