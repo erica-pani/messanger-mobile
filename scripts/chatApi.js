@@ -7,7 +7,7 @@ export const BASE_URL = "http://192.168.178.68:8080";
 export const TOKEN_KEY = "auth_token";
 let stompClient;
 
-let chatCache = [];
+const chatCache = new Map(); 
 //let activeGroup;
 
 export async function loadMe() {
@@ -166,25 +166,63 @@ export async function fetchGroups() {
   return groups;
 }
 
-export async function loadChatInfo(groupId) {
-  const url = BASE_URL + "/groups/" + encodeURIComponent(groupId);
+function getMessageKey(msg, fallbackIndex = 0) {
+  if (!msg || typeof msg !== "object") {
+    return `idx:${fallbackIndex}`;
+  }
+  const key = msg.messageId ?? msg.id;
+  return key != null ? `id:${String(key)}` : `idx:${fallbackIndex}`;
+}
 
-  const messages = await fetchData(url, "GET", null);
+function getNumericSortId(msg) {
+  const raw = msg?.messageId ?? msg?.id;
+  const num = Number(raw);
+  return Number.isFinite(num) ? num : Number.MAX_SAFE_INTEGER;
+}
 
-  if (!messages) {
-    return chatCache[groupId] || [];
+function mergeMessages(serverMessages, cachedMessages) {
+  const byKey = new Map();
+
+  for (const msg of cachedMessages) {
+    byKey.set(getMessageKey(msg), msg);
+  }
+  for (const msg of serverMessages) {
+    byKey.set(getMessageKey(msg), msg);
   }
 
-  const cached = chatCache[groupId] || [];
+  return Array.from(byKey.values()).sort(
+    (a, b) => getNumericSortId(a) - getNumericSortId(b)
+  );
+}
 
-  const merged = [...messages, ...cached].reduce((acc, msg) => {
-    acc[msg.id] = msg;
-    return acc;
-  }, {});
+export async function loadChatInfo(groupId) {
+  const cacheKey = String(groupId);
+  const url = `${BASE_URL}/groups/${encodeURIComponent(groupId)}`;
 
-  const finalMessages = Object.values(merged).sort((a, b) => a.id - b.id);
+  let serverMessages;
+  try {
+    const response = await fetchData(url, "GET", null);
+    serverMessages = Array.isArray(response) ? response : null;
+  } catch (error) {
+    console.warn("Fehler beim Laden der Chat-Nachrichten:", error);
+    return chatCache.get(cacheKey) ?? [];
+  }
 
-  chatCache[groupId] = finalMessages;
+  const cached = chatCache.get(cacheKey) ?? [];
 
-  return finalMessages;
+  if (!serverMessages) {
+    return cached;
+  }
+
+  const merged = mergeMessages(serverMessages, cached);
+  chatCache.set(cacheKey, merged);
+  return merged;
+}
+
+export function clearChatCache(groupId) {
+  if (groupId != null) {
+    chatCache.delete(String(groupId));
+  } else {
+    chatCache.clear();
+  }
 }

@@ -2,7 +2,7 @@ export type Group = {
   id: number;
   name: string;
   isPrivate: boolean;
-  lastSendMessage: Message;
+  lastSendMessage: MessageResponse;
 };
 
 export type User = {
@@ -13,12 +13,16 @@ export type User = {
   username: string;
 };
 
-export type Message = {
+export type MessageResponse = {
   id: number;
   content: string;
   time: string;
   groupId: number;
   senderName: string;
-  sender?: User;
-  group?: Group;
+};
+
+export type MessageRequest = {
+  content: string;
+  groupId: number;
+  senderName: string;
 };

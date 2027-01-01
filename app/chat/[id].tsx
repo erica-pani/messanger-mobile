@@ -8,23 +8,103 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
+import { useMemo } from 'react';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { ThemedText } from '@/components/themed-text';
 import { useState, useEffect, useRef } from 'react';
-import { Message } from '@/scripts/types';
-import { loadChatInfo, loadMe, sendMessageToSocket } from '@/scripts/chatApi';
+import { MessageRequest, MessageResponse } from '@/scripts/types';
+import { loadChatInfo, sendMessageToSocket } from '@/scripts/chatApi';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
+type ChatListItem =
+  | { type: 'date'; id: string; label: string }
+  | { type: 'message'; id: string; message: MessageResponse };
+
+function getDateKey(date: Date): string {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function formatDateHeader(date: Date): string {
+  const now = new Date();
+  const todayKey = getDateKey(now);
+
+  const yesterday = new Date(now);
+  yesterday.setDate(now.getDate() - 1);
+  const yesterdayKey = getDateKey(yesterday);
+
+  const key = getDateKey(date);
+  if (key === todayKey) return 'Heute';
+  if (key === yesterdayKey) return 'Gestern';
+
+  return date.toLocaleDateString('de-DE', {
+    day: '2-digit',
+    month: '2-digit',
+    year: 'numeric',
+  });
+}
+
+function parseCustomDateTime(raw?: string): Date | null {
+  if (!raw) return null;
+
+  // Format: yyyy-MM-dd HH:mm (optional mit :ss oder T statt Leerzeichen)
+  const match = raw
+    .trim()
+    .match(/^(\d{4})-(\d{2})-(\d{2})[T\s](\d{2}):(\d{2})(?::(\d{2}))?$/);
+
+  if (match) {
+    const [, y, m, d, hh, mm, ss = '0'] = match;
+    const date = new Date(
+      Number(y),
+      Number(m) - 1,
+      Number(d),
+      Number(hh),
+      Number(mm),
+      Number(ss)
+    );
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
+  // Fallback für ISO-Strings mit Zeitzone (z. B. Z oder +01:00)
+  const fallback = new Date(raw);
+  return Number.isNaN(fallback.getTime()) ? null : fallback;
+}
+
+function parseMessageDate(msg: MessageResponse): Date | null {
+  const m = msg as { createdAt?: string; timestamp?: string; time?: string };
+  return parseCustomDateTime(m.createdAt ?? m.timestamp ?? m.time);
+}
+
+function formatMessageTime(msg: MessageResponse): string {
+  const date = parseMessageDate(msg);
+  if (date) {
+    return date.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' });
+  }
+
+  const rawTime = (msg as { time?: string }).time ?? '';
+  const match = rawTime.match(/(\d{2}:\d{2})(?::\d{2})?$/);
+  return match ? match[1] : rawTime;
+}
+
+/*Wichtiger Punkt bei handleSend
+
+Wenn du eine lokale Nachricht anhängst,
+ setze zusätzlich den aktuellen ISO-Zeitstempel 
+ (z. B. createdAt: new Date().toISOString()),
+  damit sie direkt unter dem „Heute“-Header landet – und time bleibt weiterhin HH:mm.
+*/
 export default function ChatDetailScreen() {
   const params = useLocalSearchParams<{ id?: string | string[]; groupName?: string | string[] }>();
   const rawId = Array.isArray(params.id) ? params.id[0] : params.id;
   const groupName = Array.isArray(params.groupName) ? params.groupName[0] : params.groupName;
 
-  const [messages, setMessages] = useState<Message[]>([]);
+  const [messages, setMessages] = useState<MessageResponse[]>([]);
   const [inputText, setInputText] = useState('');
   const [currentUsername, setCurrentUsername] = useState<string>('');
 
-  const flatListRef = useRef<FlatList<Message>>(null);
+  const flatListRef = useRef<FlatList<ChatListItem>>(null);
 
   useEffect(() => {
     let isMounted = true;
@@ -65,20 +145,45 @@ export default function ChatDetailScreen() {
     };
   }, [rawId]);
 
+  const listItems = useMemo<ChatListItem[]>(() => {
+    const result: ChatListItem[] = [];
+    let lastDateKey = '';
+
+    messages.forEach((msg, index) => {
+      const date = parseMessageDate(msg);
+      if (date) {
+        const key = getDateKey(date);
+        if (key !== lastDateKey) {
+          lastDateKey = key;
+          result.push({
+            type: 'date',
+            id: `date-${key}`,
+            label: formatDateHeader(date),
+          });
+        }
+      }
+
+      result.push({
+        type: 'message',
+        id: msg?.id != null ? String(msg.id) : `msg-${index}`,
+        message: msg,
+      });
+    });
+
+    return result;
+  }, [messages]);
+
   const handleSend = () => {
     const trimmed = inputText.trim();
     if (!trimmed || !rawId) return;
 
-    const newMessage: Message = {
-      id: Date.now(),
+    const newMessage: MessageRequest = {
       content: trimmed,
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
       groupId: Number(rawId),
       senderName: currentUsername,
-      sender: currentUsername ? { username: currentUsername } : undefined,
-    } as Message;
+    } as MessageRequest;
 
-    setMessages((prevMessages) => [...prevMessages, newMessage]);
+    // setMessages((prevMessages) => [...prevMessages, newMessage]);
     sendMessageToSocket(rawId, trimmed, currentUsername);
     setInputText('');
 
@@ -101,10 +206,22 @@ export default function ChatDetailScreen() {
         {/* Nachrichten Liste */}
         <FlatList
           ref={flatListRef}
-          data={messages}
-          keyExtractor={(item, index) => (item?.id != null ? String(item.id) : `msg-${index}`)}
+          data={listItems}
+          keyExtractor={(item) => item.id}
           renderItem={({ item }) => {
+            if (item.type === 'date') {
+              return (
+                <View style={styles.dateHeaderContainer}>
+                  <ThemedText style={styles.dateHeaderText}>{item.label}</ThemedText>
+                </View>
+              );
+            }
+          /*renderItem={({ item }) => {
             const senderName = item.sender?.username || item.senderName || 'Unbekannt';
+            const isMe = Boolean(currentUsername) && senderName === currentUsername;
+          */
+            const msg = item.message;
+            const senderName = msg.senderName || 'Unbekannt';
             const isMe = Boolean(currentUsername) && senderName === currentUsername;
 
             return (
@@ -116,7 +233,7 @@ export default function ChatDetailScreen() {
               >
                 {!isMe && <ThemedText style={styles.senderName}>{senderName}</ThemedText>}
 
-                <ThemedText style={styles.messageContent}>{item.content ?? ''}</ThemedText>
+                <ThemedText style={styles.messageContent}>{msg.content ?? ''}</ThemedText>
 
                 <ThemedText
                   style={[
@@ -124,7 +241,7 @@ export default function ChatDetailScreen() {
                     isMe ? styles.myMessageTime : styles.otherMessageTime,
                   ]}
                 >
-                  {item.time ?? ''}
+                  {formatMessageTime(msg)}
                 </ThemedText>
               </View>
             );
@@ -208,5 +325,19 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     paddingHorizontal: 16,
     borderRadius: 20,
+  },
+    dateHeaderContainer: {
+    alignSelf: 'center',
+    backgroundColor: '#1A1A1A',
+    borderColor: '#2c2c2c',
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 4,
+    borderRadius: 12,
+    marginVertical: 10,
+  },
+    dateHeaderText: {
+    fontSize: 12,
+    color: '#b8b8b8',
   },
 });
